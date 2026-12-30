@@ -80,6 +80,7 @@ export default function App() {
     const s = params.get('screen') as ScreenId | null;
     return s && QUICK_SCREENS.some((q) => q.id === s) ? s : 'welcome';
   });
+  const [previousScreen, setPreviousScreen] = useState<ScreenId>('home');
 
   const [user, setUser] = useState<UserProfile>(DEMO_USER);
   const [accounts, setAccounts] = useState<AccountCard[]>(INITIAL_ACCOUNTS);
@@ -89,7 +90,8 @@ export default function App() {
   const [selectedTx, setSelectedTx] = useState<Transaction>(INITIAL_TRANSACTIONS[0]);
   const [lastCompletedTx, setLastCompletedTx] = useState<Transaction>(INITIAL_TRANSACTIONS[4]);
   const [hideBalance, setHideBalance] = useState(false);
-  const [cardFrozen, setCardFrozen] = useState(false);
+  const [frozenCardIds, setFrozenCardIds] = useState<string[]>([]);
+  const [dailyLimit, setDailyLimit] = useState(50000);
   const [draft, setDraft] = useState<TransferDraft>({
     recipient: INITIAL_CONTACTS[0],
     amount: '2500',
@@ -98,12 +100,26 @@ export default function App() {
     schedule: 'Instant',
   });
 
+  const navigateTo = (target: ScreenId) => {
+    if (target !== screen) {
+      setPreviousScreen(screen);
+      setScreen(target);
+    }
+  };
+
+  const toggleFreezeCard = (accountId: string) => {
+    setFrozenCardIds((prev) =>
+      prev.includes(accountId) ? prev.filter((id) => id !== accountId) : [...prev, accountId]
+    );
+  };
+
   const unreadCount = useMemo(
     () => notifications.filter((n) => !n.read).length,
     [notifications]
   );
 
   const openTxDetail = (tx: Transaction) => {
+    setPreviousScreen(screen);
     setSelectedTx(tx);
     setScreen('tx-detail');
   };
@@ -167,24 +183,24 @@ export default function App() {
       case 'welcome':
         return (
           <WelcomeScreen
-            onNavigate={setScreen}
-            onDemoLogin={() => setScreen('home')}
+            onNavigate={navigateTo}
+            onDemoLogin={() => navigateTo('home')}
           />
         );
       case 'login':
         return (
           <LoginScreen
-            onNavigate={setScreen}
-            onSuccess={() => setScreen('home')}
+            onNavigate={navigateTo}
+            onSuccess={() => navigateTo('home')}
           />
         );
       case 'register':
         return (
           <RegisterScreen
-            onNavigate={setScreen}
+            onNavigate={navigateTo}
             onRegister={(profile) => {
               setUser((u) => ({ ...u, ...profile }));
-              setScreen('home');
+              navigateTo('home');
             }}
           />
         );
@@ -197,7 +213,7 @@ export default function App() {
             unreadCount={unreadCount}
             hideBalance={hideBalance}
             onToggleHide={() => setHideBalance((h) => !h)}
-            onNavigate={setScreen}
+            onNavigate={navigateTo}
             onSelectTx={openTxDetail}
           />
         );
@@ -205,9 +221,10 @@ export default function App() {
         return (
           <AccountBalanceScreen
             accounts={accounts}
-            cardFrozen={cardFrozen}
-            onToggleFreeze={() => setCardFrozen((f) => !f)}
-            onNavigate={setScreen}
+            transactions={transactions}
+            frozenCardIds={frozenCardIds}
+            onToggleFreeze={toggleFreezeCard}
+            onNavigate={navigateTo}
           />
         );
       case 'history':
@@ -221,7 +238,13 @@ export default function App() {
         return (
           <TransactionDetailScreen
             transaction={selectedTx}
-            onBack={() => setScreen('history')}
+            onBack={() =>
+              setScreen(
+                previousScreen === 'home' || previousScreen === 'history' || previousScreen === 'transfer-success'
+                  ? previousScreen
+                  : 'history'
+              )
+            }
           />
         );
       case 'transfer':
@@ -229,10 +252,12 @@ export default function App() {
           <MoneyTransferScreen
             contacts={contacts}
             accounts={accounts}
+            frozenCardIds={frozenCardIds}
+            dailyLimit={dailyLimit}
             draft={draft}
             onChangeDraft={setDraft}
             onAddContact={(c) => setContacts((prev) => [c, ...prev])}
-            onContinue={() => setScreen('transfer-confirm')}
+            onContinue={() => navigateTo('transfer-confirm')}
           />
         );
       case 'transfer-confirm':
@@ -268,7 +293,9 @@ export default function App() {
                 prev.map((n) => (n.id === id ? { ...n, read: true } : n))
               )
             }
-            onBack={() => setScreen('home')}
+            onBack={() =>
+              setScreen(previousScreen === 'profile' ? 'profile' : 'home')
+            }
           />
         );
       case 'profile':
@@ -277,17 +304,21 @@ export default function App() {
             user={user}
             txCount={transactions.length}
             onUpdateUser={(patch) => setUser((u) => ({ ...u, ...patch }))}
-            onNavigate={setScreen}
-            onSignOut={() => setScreen('welcome')}
+            onNavigate={navigateTo}
+            onSignOut={() => navigateTo('welcome')}
           />
         );
       case 'settings':
         return (
           <SettingsScreen
-            cardFrozen={cardFrozen}
-            onToggleFreeze={() => setCardFrozen((f) => !f)}
-            onBack={() => setScreen('profile')}
-            onSignOut={() => setScreen('welcome')}
+            primaryCardFrozen={frozenCardIds.includes('acc-checking')}
+            onTogglePrimaryFreeze={() => toggleFreezeCard('acc-checking')}
+            dailyLimit={dailyLimit}
+            onChangeDailyLimit={setDailyLimit}
+            onBack={() =>
+              setScreen(previousScreen === 'home' ? 'home' : 'profile')
+            }
+            onSignOut={() => navigateTo('welcome')}
           />
         );
       default:
@@ -307,26 +338,30 @@ export default function App() {
             </span>
           </div>
 
-          <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/70">
+          <div className="inline-flex p-1 rounded-2xl bg-slate-100 border border-slate-200/70 shrink-0">
             <button
               onClick={() => setMode('app')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                 mode === 'app'
                   ? 'bg-navy-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-navy-900'
               }`}
             >
-              <Smartphone className="w-3.5 h-3.5" /> Interactive App
+              <Smartphone className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">App</span>
+              <span className="hidden sm:inline">Interactive App</span>
             </button>
             <button
               onClick={() => setMode('docs')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition ${
+              className={`px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap transition ${
                 mode === 'docs'
                   ? 'bg-navy-900 text-white shadow-sm'
                   : 'text-slate-600 hover:text-navy-900'
               }`}
             >
-              <BookOpen className="w-3.5 h-3.5" /> Case Study & Docs
+              <BookOpen className="w-3.5 h-3.5 shrink-0" />
+              <span className="sm:hidden">Case Study</span>
+              <span className="hidden sm:inline">Case Study & Docs</span>
             </button>
           </div>
         </div>
@@ -338,7 +373,7 @@ export default function App() {
           <CaseStudyView onOpenApp={handleOpenAppFromDocs} />
         </main>
       ) : (
-        <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-8 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-8">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-0 sm:px-6 py-0 sm:py-8 flex flex-col lg:flex-row items-center lg:items-start justify-center gap-0 sm:gap-8">
           {/* Desktop Context Panel (left) */}
           <aside className="hidden lg:flex flex-col w-72 shrink-0 space-y-5 pt-4">
             <div>
@@ -382,13 +417,13 @@ export default function App() {
             </div>
           </aside>
 
-          {/* Phone Frame */}
-          <section className="w-full max-w-[400px] sm:max-w-[412px] shrink-0">
-            <div className="relative bg-navy-950 rounded-[2.75rem] p-2.5 sm:p-3 shadow-phone border border-navy-800/80">
+          {/* Phone Frame (full-bleed native feel on small mobile, framed mockup on sm+) */}
+          <section className="w-full sm:max-w-[412px] shrink-0">
+            <div className="relative bg-white sm:bg-navy-950 rounded-none sm:rounded-[2.75rem] p-0 sm:p-3 shadow-none sm:shadow-phone border-0 sm:border sm:border-navy-800/80">
               {/* Inner Screen */}
-              <div className="relative bg-white rounded-[2.2rem] overflow-hidden h-[760px] flex flex-col">
-                {/* Simulated Mobile Status Bar */}
-                <div className="h-8 px-6 flex items-center justify-between text-[11px] font-semibold text-navy-900 bg-white/95 shrink-0 select-none">
+              <div className="relative bg-white rounded-none sm:rounded-[2.2rem] overflow-hidden h-[calc(100dvh-4rem)] min-h-[600px] sm:min-h-0 sm:h-[760px] flex flex-col">
+                {/* Simulated Mobile Status Bar (desktop/tablet mockup only) */}
+                <div className="hidden sm:flex h-8 px-6 items-center justify-between text-[11px] font-semibold text-navy-900 bg-white/95 shrink-0 select-none">
                   <span>9:41</span>
                   <div className="w-20 h-4 bg-navy-950 rounded-full" />
                   <div className="flex items-center gap-1.5 text-navy-900">
@@ -482,13 +517,13 @@ export default function App() {
               </div>
             </div>
 
-            {/* Mobile/tablet screen selector pill row */}
-            <div className="lg:hidden mt-4 flex flex-wrap justify-center gap-1.5">
-              {QUICK_SCREENS.slice(0, 7).map((item) => (
+            {/* Mobile/tablet screen selector pill row (all 13 views) */}
+            <div className="lg:hidden px-3 py-3 sm:px-0 sm:mt-4 flex gap-1.5 overflow-x-auto no-scrollbar sm:flex-wrap sm:justify-center bg-slate-50 sm:bg-transparent border-t sm:border-t-0 border-slate-200/80">
+              {QUICK_SCREENS.map((item) => (
                 <button
                   key={item.id}
-                  onClick={() => setScreen(item.id)}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                  onClick={() => navigateTo(item.id)}
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition ${
                     screen === item.id
                       ? 'bg-navy-900 text-white border-navy-900'
                       : 'bg-white text-slate-600 border-slate-200'

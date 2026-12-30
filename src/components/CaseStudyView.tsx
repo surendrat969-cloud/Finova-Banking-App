@@ -60,7 +60,7 @@ const JOURNEY = [
 ];
 
 const FEATURES = [
-  '11 interactive mobile screens + Notifications center',
+  '13 interactive mobile views covering onboarding, banking, transfers & security',
   'Demo login & registration with real-time validation',
   'Hide/reveal balance privacy toggle across accounts',
   '3 active accounts & virtual debit card freeze toggle',
@@ -149,7 +149,7 @@ export const CaseStudyView: React.FC<CaseStudyProps> = ({ onOpenApp }) => (
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           { phase: '1. Research', text: 'Audited common digital banking pain points: cluttered home screens, hidden transaction details, and poor empty states.' },
-          { phase: '2. Architecture', text: 'Mapped 11 essential screens under a 5-slot thumb-friendly bottom navigation bar with a prominent Transfer CTA.' },
+          { phase: '2. Architecture', text: 'Mapped 13 essential views under a 5-slot thumb-friendly bottom navigation bar with a prominent Transfer CTA.' },
           { phase: '3. Design System', text: 'Defined Midnight Navy + Emerald tokens, 16–24px rounded radii, Plus Jakarta Sans typography, and Lucide iconography.' },
           { phase: '4. Prototype', text: 'Built a working React + TypeScript simulation with live state updates, validation, charts, and receipt downloads.' },
         ].map((p) => (
@@ -209,7 +209,11 @@ export const CaseStudyView: React.FC<CaseStudyProps> = ({ onOpenApp }) => (
           </p>
           <p className="text-xl font-extrabold text-navy-900">Plus Jakarta Sans</p>
           <p className="text-xs text-slate-500">
-            Weights 500–800 with `tabular-nums` for aligned currency amounts.
+            Weights 500–800 with{' '}
+            <code className="font-mono text-navy-800 bg-slate-100 px-1 py-0.5 rounded">
+              tabular-nums
+            </code>{' '}
+            for aligned currency amounts.
           </p>
         </div>
         <div>

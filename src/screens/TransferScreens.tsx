@@ -13,6 +13,8 @@ import type { AccountCard, Contact, Transaction, TransferDraft } from '../types'
 interface TransferFormProps {
   contacts: Contact[];
   accounts: AccountCard[];
+  frozenCardIds: string[];
+  dailyLimit: number;
   draft: TransferDraft;
   onChangeDraft: (d: TransferDraft) => void;
   onAddContact: (c: Contact) => void;
@@ -22,24 +24,33 @@ interface TransferFormProps {
 export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
   contacts,
   accounts,
+  frozenCardIds,
+  dailyLimit,
   draft,
   onChangeDraft,
   onAddContact,
   onContinue,
 }) => {
   const [error, setError] = useState('');
+  const [contactError, setContactError] = useState('');
   const [addingNew, setAddingNew] = useState(false);
   const [newName, setNewName] = useState('');
   const [newHandle, setNewHandle] = useState('');
 
   const selectedAccount = accounts.find((a) => a.id === draft.fromAccountId) ?? accounts[0];
+  const isSourceFrozen = frozenCardIds.includes(selectedAccount.id);
   const amountNum = Number(draft.amount);
 
   const handleAddRecipient = () => {
-    if (newName.trim().length < 2) return;
+    if (newName.trim().length < 2) {
+      setContactError('Enter at least 2 characters for the recipient name.');
+      return;
+    }
+    setContactError('');
     const initials = newName
       .trim()
       .split(' ')
+      .filter(Boolean)
       .map((s) => s[0])
       .join('')
       .slice(0, 2)
@@ -66,8 +77,16 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
       setError('Select or add a recipient first.');
       return;
     }
+    if (isSourceFrozen) {
+      setError(`${selectedAccount.name} is currently frozen. Unfreeze it in Cards or Settings first.`);
+      return;
+    }
     if (!Number.isFinite(amountNum) || amountNum <= 0) {
       setError('Enter a valid amount greater than ₹0.');
+      return;
+    }
+    if (amountNum > dailyLimit) {
+      setError(`Amount exceeds your daily transfer limit of ${formatINR(dailyLimit)}.`);
       return;
     }
     if (amountNum > selectedAccount.balance) {
@@ -106,7 +125,16 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
             <input
               type="text"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
+              onChange={(e) => {
+                setNewName(e.target.value);
+                if (contactError) setContactError('');
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleAddRecipient();
+                }
+              }}
               placeholder="Recipient name"
               className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
             />
@@ -115,6 +143,12 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
                 type="text"
                 value={newHandle}
                 onChange={(e) => setNewHandle(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleAddRecipient();
+                  }
+                }}
                 placeholder="@handle (optional)"
                 className="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
               />
@@ -126,6 +160,9 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
                 Save
               </button>
             </div>
+            {contactError && (
+              <p className="text-[11px] font-medium text-rose-600">{contactError}</p>
+            )}
           </div>
         )}
 
@@ -186,7 +223,12 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
 
       {/* Source Account */}
       <div>
-        <label className="text-xs font-bold text-navy-800 mb-1.5 block">From Account</label>
+        <div className="flex items-center justify-between mb-1.5">
+          <label className="text-xs font-bold text-navy-800">From Account</label>
+          <span className="text-[10px] font-semibold text-slate-500">
+            Daily limit: {formatINR(dailyLimit)}
+          </span>
+        </div>
         <select
           value={draft.fromAccountId}
           onChange={(e) => onChangeDraft({ ...draft, fromAccountId: e.target.value })}
@@ -195,6 +237,7 @@ export const MoneyTransferScreen: React.FC<TransferFormProps> = ({
           {accounts.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} ({a.numberMasked}) — {formatINR(a.balance)}
+              {frozenCardIds.includes(a.id) ? ' [Frozen]' : ''}
             </option>
           ))}
         </select>

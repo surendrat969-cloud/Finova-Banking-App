@@ -36,19 +36,35 @@ export const ProfileScreen: React.FC<ProfileProps> = ({
   const [fullName, setFullName] = useState(user.fullName);
   const [phone, setPhone] = useState(user.phone);
   const [location, setLocation] = useState(user.location);
+  const [editError, setEditError] = useState('');
   const [savedToast, setSavedToast] = useState(false);
   const [copiedId, setCopiedId] = useState(false);
 
   const initials = user.fullName
     .split(' ')
+    .filter(Boolean)
     .map((p) => p[0])
     .join('')
     .slice(0, 2)
     .toUpperCase();
 
+  const toggleEditing = () => {
+    if (!editing) {
+      setFullName(user.fullName);
+      setPhone(user.phone);
+      setLocation(user.location);
+      setEditError('');
+    }
+    setEditing(!editing);
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (fullName.trim().length < 2) return;
+    if (fullName.trim().length < 2) {
+      setEditError('Please enter at least 2 characters for your full name.');
+      return;
+    }
+    setEditError('');
     onUpdateUser({ fullName: fullName.trim(), phone: phone.trim(), location: location.trim() });
     setEditing(false);
     setSavedToast(true);
@@ -60,7 +76,7 @@ export const ProfileScreen: React.FC<ProfileProps> = ({
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-extrabold text-navy-900">Profile</h1>
         <button
-          onClick={() => setEditing(!editing)}
+          onClick={toggleEditing}
           className="text-xs font-bold text-emerald-600 hover:text-emerald-700"
         >
           {editing ? 'Cancel' : 'Edit Profile'}
@@ -113,6 +129,11 @@ export const ProfileScreen: React.FC<ProfileProps> = ({
               className="w-full mt-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-emerald-500"
             />
           </div>
+          {editError && (
+            <div className="rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs px-3 py-2 font-medium">
+              {editError}
+            </div>
+          )}
           <button
             type="submit"
             className="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition"
@@ -202,8 +223,10 @@ export const ProfileScreen: React.FC<ProfileProps> = ({
 };
 
 interface SettingsProps {
-  cardFrozen: boolean;
-  onToggleFreeze: () => void;
+  primaryCardFrozen: boolean;
+  onTogglePrimaryFreeze: () => void;
+  dailyLimit: number;
+  onChangeDailyLimit: (limit: number) => void;
   onBack: () => void;
   onSignOut: () => void;
 }
@@ -232,8 +255,10 @@ const ToggleSwitch: React.FC<{ checked: boolean; onChange: () => void; label: st
 );
 
 export const SettingsScreen: React.FC<SettingsProps> = ({
-  cardFrozen,
-  onToggleFreeze,
+  primaryCardFrozen,
+  onTogglePrimaryFreeze,
+  dailyLimit,
+  onChangeDailyLimit,
   onBack,
   onSignOut,
 }) => {
@@ -241,7 +266,6 @@ export const SettingsScreen: React.FC<SettingsProps> = ({
   const [twoFA, setTwoFA] = useState(true);
   const [pushAlerts, setPushAlerts] = useState(true);
   const [emailSummary, setEmailSummary] = useState(false);
-  const [limit, setLimit] = useState(50000);
   const [pinSaved, setPinSaved] = useState(false);
 
   return (
@@ -293,7 +317,7 @@ export const SettingsScreen: React.FC<SettingsProps> = ({
               <p className="text-[10px] text-slate-500">Pause card spending immediately</p>
             </div>
           </div>
-          <ToggleSwitch checked={cardFrozen} onChange={onToggleFreeze} label="Toggle Freeze Card" />
+          <ToggleSwitch checked={primaryCardFrozen} onChange={onTogglePrimaryFreeze} label="Toggle Freeze Card" />
         </div>
       </div>
 
@@ -302,7 +326,7 @@ export const SettingsScreen: React.FC<SettingsProps> = ({
         <div className="flex items-center justify-between">
           <p className="text-xs font-bold text-navy-900">Daily Transfer Limit</p>
           <span className="text-xs font-extrabold text-emerald-600 tabular-nums">
-            ₹{limit.toLocaleString('en-IN')}
+            ₹{dailyLimit.toLocaleString('en-IN')}
           </span>
         </div>
         <input
@@ -310,8 +334,8 @@ export const SettingsScreen: React.FC<SettingsProps> = ({
           min={10000}
           max={200000}
           step={5000}
-          value={limit}
-          onChange={(e) => setLimit(Number(e.target.value))}
+          value={dailyLimit}
+          onChange={(e) => onChangeDailyLimit(Number(e.target.value))}
           className="w-full accent-emerald-500"
         />
         <div className="flex justify-between text-[10px] text-slate-400">

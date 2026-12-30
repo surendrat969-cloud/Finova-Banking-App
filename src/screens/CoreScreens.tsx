@@ -76,6 +76,24 @@ export const HomeDashboard: React.FC<HomeProps> = ({
     .filter((t) => t.amount < 0)
     .reduce((sum, t) => sum + Math.abs(t.amount), 0);
 
+  const hour = new Date().getHours();
+  const greeting =
+    hour < 12 ? 'Good morning,' : hour < 17 ? 'Good afternoon,' : 'Good evening,';
+
+  const cashflowData = useMemo(
+    () =>
+      CASHFLOW_SERIES.map((item) =>
+        item.month === 'Dec'
+          ? {
+              month: 'Dec',
+              income: Math.round(monthlyIncome),
+              expense: Math.round(monthlyExpense),
+            }
+          : item
+      ),
+    [monthlyIncome, monthlyExpense]
+  );
+
   const initials = user.fullName
     .split(' ')
     .map((p) => p[0])
@@ -95,7 +113,7 @@ export const HomeDashboard: React.FC<HomeProps> = ({
             {initials}
           </button>
           <div>
-            <p className="text-[11px] text-slate-500 font-medium">Good evening,</p>
+            <p className="text-[11px] text-slate-500 font-medium">{greeting}</p>
             <h1 className="text-base font-bold text-navy-900 leading-tight">
               {user.fullName.split(' ')[0]}
             </h1>
@@ -195,7 +213,7 @@ export const HomeDashboard: React.FC<HomeProps> = ({
         </div>
         <div className="h-32 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={CASHFLOW_SERIES} barGap={4}>
+            <BarChart data={cashflowData} barGap={4}>
               <XAxis
                 dataKey="month"
                 axisLine={false}
@@ -260,14 +278,28 @@ export const HomeDashboard: React.FC<HomeProps> = ({
 
 interface BalanceProps {
   accounts: AccountCard[];
-  cardFrozen: boolean;
-  onToggleFreeze: () => void;
+  transactions: Transaction[];
+  frozenCardIds: string[];
+  onToggleFreeze: (accountId: string) => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
+const CATEGORY_COLORS: Record<string, string> = {
+  Investments: '#0B1F3A',
+  Shopping: '#10B981',
+  Transfer: '#059669',
+  Groceries: '#334E68',
+  Utilities: '#34D399',
+  Dining: '#F59E0B',
+  Transport: '#64748B',
+  Entertainment: '#6366F1',
+  Health: '#F43F5E',
+};
+
 export const AccountBalanceScreen: React.FC<BalanceProps> = ({
   accounts,
-  cardFrozen,
+  transactions,
+  frozenCardIds,
   onToggleFreeze,
   onNavigate,
 }) => {
@@ -275,6 +307,31 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
   const [copied, setCopied] = useState(false);
   const total = accounts.reduce((sum, a) => sum + a.balance, 0);
   const active = accounts[activeIdx];
+  const isActiveFrozen = frozenCardIds.includes(active.id);
+
+  const dynamicBreakdown = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const tx of transactions) {
+      if (tx.amount < 0) {
+        const key = tx.category;
+        totals.set(key, (totals.get(key) || 0) + Math.abs(tx.amount));
+      }
+    }
+    const sorted = Array.from(totals.entries())
+      .map(([name, value]) => ({
+        name,
+        value: Math.round(value),
+        color: CATEGORY_COLORS[name] || '#94A3B8',
+      }))
+      .sort((a, b) => b.value - a.value);
+
+    if (sorted.length <= 5) return sorted;
+    const top = sorted.slice(0, 5);
+    const otherTotal = sorted.slice(5).reduce((s, item) => s + item.value, 0);
+    return [...top, { name: 'Other', value: Math.round(otherTotal), color: '#94A3B8' }];
+  }, [transactions]);
+
+  const breakdownData = dynamicBreakdown.length > 0 ? dynamicBreakdown : SPENDING_BREAKDOWN;
 
   const handleCopy = () => {
     navigator.clipboard?.writeText(`Finova ${active.name} ${active.numberMasked}`).catch(() => {});
@@ -287,7 +344,7 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-extrabold text-navy-900">Balances & Cards</h1>
-          <p className="text-xs text-slate-500">3 active demo accounts</p>
+          <p className="text-xs text-slate-500">{accounts.length} active demo accounts</p>
         </div>
         <button
           onClick={() => onNavigate('transfer')}
@@ -300,7 +357,7 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
       {/* Selected Card Preview */}
       <div
         className={`relative rounded-3xl p-5 text-white shadow-card bg-gradient-to-br ${active.color} transition-all ${
-          cardFrozen ? 'opacity-70 grayscale-[0.4]' : ''
+          isActiveFrozen ? 'opacity-75 grayscale-[0.45]' : ''
         }`}
       >
         <div className="flex items-center justify-between mb-6">
@@ -310,7 +367,7 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
             </p>
             <p className="text-sm font-bold">{active.name}</p>
           </div>
-          {cardFrozen ? (
+          {isActiveFrozen ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-sky-400/25 text-sky-100">
               <Snowflake className="w-3 h-3" /> Frozen
             </span>
@@ -340,15 +397,15 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
           {copied ? 'Copied Ref' : 'Copy Card Ref'}
         </button>
         <button
-          onClick={onToggleFreeze}
+          onClick={() => onToggleFreeze(active.id)}
           className={`py-2.5 px-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-            cardFrozen
+            isActiveFrozen
               ? 'bg-sky-50 border-sky-200 text-sky-700'
               : 'bg-white border-slate-200 text-navy-900 hover:bg-slate-50'
           }`}
         >
           <Snowflake className="w-4 h-4" />
-          {cardFrozen ? 'Unfreeze Card' : 'Freeze Card'}
+          {isActiveFrozen ? 'Unfreeze Card' : 'Freeze Card'}
         </button>
       </div>
 
@@ -362,46 +419,56 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
             Total: {formatINR(total)}
           </span>
         </div>
-        {accounts.map((acc, idx) => (
-          <button
-            key={acc.id}
-            onClick={() => setActiveIdx(idx)}
-            className={`w-full p-3.5 rounded-2xl border flex items-center justify-between text-left transition ${
-              idx === activeIdx
-                ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/15'
-                : 'bg-white border-slate-200/80 hover:border-slate-300'
-            }`}
-          >
-            <div>
-              <p className="text-xs font-bold text-navy-900">{acc.name}</p>
-              <p className="text-[11px] text-slate-500">
-                {acc.type} • {acc.numberMasked}
+        {accounts.map((acc, idx) => {
+          const accFrozen = frozenCardIds.includes(acc.id);
+          return (
+            <button
+              key={acc.id}
+              onClick={() => setActiveIdx(idx)}
+              className={`w-full p-3.5 rounded-2xl border flex items-center justify-between text-left transition ${
+                idx === activeIdx
+                  ? 'bg-white border-emerald-500 ring-2 ring-emerald-500/15'
+                  : 'bg-white border-slate-200/80 hover:border-slate-300'
+              }`}
+            >
+              <div>
+                <p className="text-xs font-bold text-navy-900 flex items-center gap-1.5">
+                  {acc.name}
+                  {accFrozen && (
+                    <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-sky-100 text-sky-700">
+                      Frozen
+                    </span>
+                  )}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {acc.type} • {acc.numberMasked}
+                </p>
+              </div>
+              <p className="text-sm font-extrabold text-navy-900 tabular-nums">
+                {formatINR(acc.balance)}
               </p>
-            </div>
-            <p className="text-sm font-extrabold text-navy-900 tabular-nums">
-              {formatINR(acc.balance)}
-            </p>
-          </button>
-        ))}
+            </button>
+          );
+        })}
       </div>
 
       {/* Spending Breakdown Donut */}
       <div className="bg-white rounded-3xl p-4 border border-slate-200/70 shadow-sm">
         <h2 className="text-sm font-bold text-navy-900 mb-0.5">December Spending</h2>
-        <p className="text-[11px] text-slate-500 mb-3">Allocation by category</p>
+        <p className="text-[11px] text-slate-500 mb-3">Live allocation by category</p>
         <div className="flex items-center gap-3">
           <div className="w-28 h-28 shrink-0">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
-                  data={SPENDING_BREAKDOWN}
+                  data={breakdownData}
                   dataKey="value"
                   innerRadius={30}
                   outerRadius={48}
                   paddingAngle={2}
                   isAnimationActive={false}
                 >
-                  {SPENDING_BREAKDOWN.map((entry) => (
+                  {breakdownData.map((entry) => (
                     <Cell key={entry.name} fill={entry.color} />
                   ))}
                 </Pie>
@@ -410,7 +477,7 @@ export const AccountBalanceScreen: React.FC<BalanceProps> = ({
             </ResponsiveContainer>
           </div>
           <div className="flex-1 space-y-1.5">
-            {SPENDING_BREAKDOWN.map((item) => (
+            {breakdownData.map((item) => (
               <div key={item.name} className="flex items-center justify-between text-[11px]">
                 <span className="flex items-center gap-1.5 text-slate-600">
                   <span className="w-2.5 h-2.5 rounded-full" style={{ background: item.color }} />
@@ -523,9 +590,20 @@ export const TransactionHistoryScreen: React.FC<HistoryProps> = ({
       {/* List */}
       <div className="space-y-2">
         {filtered.length === 0 ? (
-          <div className="bg-white rounded-3xl p-8 text-center border border-slate-200">
-            <p className="text-sm font-bold text-navy-900 mb-1">No matching transactions</p>
+          <div className="bg-white rounded-3xl p-8 text-center border border-slate-200 space-y-2.5">
+            <p className="text-sm font-bold text-navy-900">No matching transactions</p>
             <p className="text-xs text-slate-500">Try clearing your search or category filter.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setFilterType('all');
+                setCategory('All');
+              }}
+              className="mt-1 px-4 py-1.5 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition"
+            >
+              Reset Filters
+            </button>
           </div>
         ) : (
           filtered.map((tx) => (
